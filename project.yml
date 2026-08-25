@@ -1,0 +1,16 @@
+name: SongDrop
+options:
+  bundleIdPrefix: com.songsnap
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  SongDrop:
+    type: application
+    platform: iOS
+    sources:
+      - path: SongDrop
+    info:
+      path: SongDrop/Support/Info.plist
+      properties:
+        NSMicrophoneUsageDescription: SongDrop uses the microphone to identify the music playing around you.
+        UILaunchScreen: {}
