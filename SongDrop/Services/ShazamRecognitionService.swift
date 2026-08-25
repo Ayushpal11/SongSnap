@@ -117,10 +117,10 @@ extension ShazamRecognitionService: SHSessionDelegate {
         let song = Song(
             title: mediaItem.title ?? "Unknown Title",
             artist: mediaItem.artist ?? "Unknown Artist",
-            album: mediaItem.albumName ?? "Unknown Album",
+            album: mediaItem.subtitle ?? "Unknown Album",
             artworkURL: mediaItem.artworkURL,
-            duration: mediaItem.duration,
-            recognitionID: mediaItem.shazamID,
+            duration: nil,
+            recognitionID: mediaItem.shazamID ?? "",
             recognizedAt: Date()
         )
         continuation?.yield(.matched(song))
