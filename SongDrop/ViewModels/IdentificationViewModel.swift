@@ -1,5 +1,7 @@
 import Foundation
+#if os(iOS)
 import UIKit
+#endif
 
 enum IdentificationState: Equatable {
     case idle
@@ -70,7 +72,9 @@ final class IdentificationViewModel: ObservableObject {
     }
 
     func openSettings() {
+        #if os(iOS)
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
+        #endif
     }
 }
