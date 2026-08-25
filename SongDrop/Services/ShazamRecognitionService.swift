@@ -119,20 +119,20 @@ extension ShazamRecognitionService: SHSessionDelegate {
             artist: mediaItem.artist ?? "Unknown Artist",
             album: mediaItem.album,
             artworkURL: mediaItem.artworkURL,
-            duration: mediaItem.duration.map(TimeInterval.init),
-            recognitionID: mediaItem.identifier.uuidString,
+            duration: mediaItem.duration?.doubleValue,
+            recognitionID: mediaItem.identifier,
             recognizedAt: Date()
         )
-        stop()
         continuation?.yield(.matched(song))
+        stop()
     }
 
     func session(_ session: SHSession, didNotFindMatchFor signature: SHSignature, error: Error?) {
         if let error {
             finishContinuation(RecognitionError.providerFailed(underlying: error))
         } else {
-            stop()
             continuation?.yield(.noMatch)
+            stop()
         }
     }
 }
