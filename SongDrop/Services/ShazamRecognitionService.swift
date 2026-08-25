@@ -78,7 +78,7 @@ final class ShazamRecognitionService: NSObject, MusicRecognitionService {
 
     private func requestPermission() async -> Bool {
         await withCheckedContinuation { continuation in
-            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+            AVAudioApplication.requestRecordPermission { granted in
                 continuation.resume(returning: granted)
             }
         }
@@ -117,10 +117,10 @@ extension ShazamRecognitionService: SHSessionDelegate {
         let song = Song(
             title: mediaItem.title ?? "Unknown Title",
             artist: mediaItem.artist ?? "Unknown Artist",
-            album: mediaItem.album,
+            album: mediaItem.albumName ?? "Unknown Album",
             artworkURL: mediaItem.artworkURL,
-            duration: mediaItem.duration?.doubleValue,
-            recognitionID: mediaItem.identifier,
+            duration: mediaItem.duration,
+            recognitionID: mediaItem.shazamID,
             recognizedAt: Date()
         )
         continuation?.yield(.matched(song))
