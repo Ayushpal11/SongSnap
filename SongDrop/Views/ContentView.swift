@@ -1,39 +1,193 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var viewModel = IdentificationViewModel()
+    @StateObject private var identificationVM = IdentificationViewModel()
+    @StateObject private var spotifyVM = SpotifyViewModel()
+    @State private var showPlaylistPicker = false
 
     var body: some View {
         NavigationStack {
-            switch viewModel.state {
+            switch identificationVM.state {
             case .idle, .failed:
                 HomeView(
-                    onIdentify: viewModel.startRecognition,
+                    onIdentify: identificationVM.startRecognition,
                     errorMessage: errorMessage
                 )
             case .listening:
-                ListeningView(onCancel: viewModel.stopRecognition)
+                ListeningView(onCancel: identificationVM.stopRecognition)
             case .matched(let song):
-                ResultView(song: song) {
-                    viewModel.resetToIdle()
+                ResultScreen(
+                    song: song,
+                    spotifyVM: spotifyVM,
+                    onDone: {
+                        spotifyVM.resetMatchState()
+                        spotifyVM.resetSaveState()
+                        identificationVM.resetToIdle()
+                    },
+                    onShowPlaylist: { showPlaylistPicker = true }
+                )
+                .task {
+                    await spotifyVM.checkAuthentication()
+                    if spotifyVM.isAuthenticated {
+                        spotifyVM.searchForTrack(song: song)
+                    }
                 }
             case .noMatch:
                 NoMatchView {
-                    viewModel.startRecognition()
+                    identificationVM.startRecognition()
                 } dismiss: {
-                    viewModel.resetToIdle()
+                    identificationVM.resetToIdle()
                 }
             case .permissionDenied:
-                PermissionDeniedView(openSettings: viewModel.openSettings)
+                PermissionDeniedView(openSettings: identificationVM.openSettings)
+            }
+        }
+        .sheet(isPresented: $showPlaylistPicker) {
+            PlaylistSelectionView(
+                playlists: spotifyVM.playlists,
+                isLoading: spotifyVM.isLoadingPlaylists,
+                onSelect: { playlist in
+                    showPlaylistPicker = false
+                    if let playlist {
+                        spotifyVM.saveToPlaylist(playlistId: playlist.id)
+                    } else {
+                        spotifyVM.saveToLikedSongs()
+                    }
+                },
+                onCancel: { showPlaylistPicker = false }
+            )
+            .task {
+                await spotifyVM.fetchPlaylists()
             }
         }
     }
 
     private var errorMessage: String? {
-        if case .failed(let message) = viewModel.state { return message }
+        if case .failed(let message) = identificationVM.state { return message }
         return nil
     }
 }
+
+// MARK: - Result Screen (combined ShazamKit + Spotify)
+
+struct ResultScreen: View {
+    let song: Song
+    @ObservedObject var spotifyVM: SpotifyViewModel
+    let onDone: () -> Void
+    let onShowPlaylist: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                AsyncImage(url: song.artworkURL) { image in
+                    image.resizable().aspectRatio(contentMode: .fit)
+                } placeholder: {
+                    Rectangle().fill(Color.gray.opacity(0.2))
+                        .overlay(Image(systemName: "music.note").font(.largeTitle))
+                }
+                .frame(maxWidth: 300)
+                .cornerRadius(12)
+                .shadow(radius: 8)
+
+                VStack(spacing: 8) {
+                    Text(song.title).font(.title2.bold())
+                    Text(song.artist).font(.title3)
+                    if let album = song.album {
+                        Text(album).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if let duration = song.duration {
+                        Text(String(format: "%.0f sec", duration))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                spotifySection
+
+                Button("Done", action: onDone)
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding()
+        }
+        .navigationTitle("Match Found")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private var spotifySection: some View {
+        switch spotifyVM.authState {
+        case .unknown, .loading:
+            ProgressView()
+                .padding()
+        case .unauthenticated, .error:
+            SpotifyConnectView(
+                onConnect: { Task { await spotifyVM.authenticate() } },
+                isConnecting: spotifyVM.authState == .loading
+            )
+        case .authenticated:
+            spotifyContent
+        }
+    }
+
+    @ViewBuilder
+    private var spotifyContent: some View {
+        switch spotifyVM.matchState {
+        case .idle, .searching:
+            if spotifyVM.matchState == .searching {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Searching Spotify...")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding()
+            }
+        case .matchFound(let track):
+            switch spotifyVM.saveState {
+            case .saved:
+                SpotifySavedView(onDone: onDone)
+            case .saving:
+                SpotifyMatchView(
+                    track: track,
+                    onSave: {},
+                    isSaving: true
+                )
+            default:
+                SpotifyMatchView(
+                    track: track,
+                    onSave: onShowPlaylist,
+                    isSaving: false
+                )
+                if case .error(let msg) = spotifyVM.saveState {
+                    Text(msg)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+        case .noMatch:
+            VStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                Text("Not found on Spotify")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+        case .error(let msg):
+            VStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                Text(msg)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding()
+        }
+    }
+}
+
+// MARK: - Existing Views
 
 struct HomeView: View {
     let onIdentify: () -> Void
@@ -99,46 +253,6 @@ struct ListeningView: View {
                 .buttonStyle(.bordered)
                 .padding(.bottom, 40)
         }
-    }
-}
-
-struct ResultView: View {
-    let song: Song
-    let done: () -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                AsyncImage(url: song.artworkURL) { image in
-                    image.resizable().aspectRatio(contentMode: .fit)
-                } placeholder: {
-                    Rectangle().fill(Color.gray.opacity(0.2))
-                        .overlay(Image(systemName: "music.note").font(.largeTitle))
-                }
-                .frame(maxWidth: 300)
-                .cornerRadius(12)
-                .shadow(radius: 8)
-
-                VStack(spacing: 8) {
-                    Text(song.title).font(.title2.bold())
-                    Text(song.artist).font(.title3)
-                    if let album = song.album {
-                        Text(album).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    if let duration = song.duration {
-                        Text(String(format: "%.0f sec", duration))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Button("Done", action: done)
-                    .buttonStyle(.borderedProminent)
-            }
-            .padding()
-        }
-        .navigationTitle("Match Found")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
