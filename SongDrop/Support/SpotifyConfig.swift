@@ -1,7 +1,7 @@
 import Foundation
 
 enum SpotifyConfig {
-    static let clientID = "YOUR_SPOTIFY_CLIENT_ID"
+    static let clientID = "34b402ffdf964048a84de0aeb5235766"
     static let redirectURI = "songsnap://callback"
     static let callbackScheme = "songsnap"
     static let tokenURL = "https://accounts.spotify.com/api/token"
