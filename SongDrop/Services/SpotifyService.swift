@@ -70,7 +70,7 @@ final class SpotifyService: SpotifyProvider {
             throw SpotifyError.invalidURL
         }
 
-        let callbackURL = try await withCheckedThrowingContinuation { continuation in
+        let callbackURL: URL = try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(
                 url: authorizeURL,
                 callbackURLScheme: SpotifyConfig.callbackScheme
